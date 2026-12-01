@@ -12,7 +12,8 @@ export class ApiError extends Error {
   fieldErrors() {
     const out = {};
     for (const d of Array.isArray(this.details) ? this.details : []) {
-      const key = Array.isArray(d.path) ? d.path.join('.') : d.path;
+      const raw = Array.isArray(d.path) ? d.path.join('.') : String(d.path ?? '');
+      const key = raw.replace(/^(body|query|params|headers)\./, '');
       if (key && !out[key]) out[key] = d.message;
     }
     return out;

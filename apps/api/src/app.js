@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import cookieParser from 'cookie-parser';
+import { authenticate } from './middleware/auth.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { apiNotFound, createErrorHandler } from './middleware/errorHandler.js';
 
 // Builds the Express app. Never calls listen() so tests can use supertest directly.
@@ -22,7 +25,11 @@ export function createApp(ctx) {
     }),
   );
 
+  app.use(cookieParser());
+
   const api = express.Router();
+  api.use(authenticate(ctx.services.auth));
+  api.use('/auth', createAuthRouter(ctx));
   api.get('/health', async (_req, res) => {
     let dbStatus = 'ok';
     try {

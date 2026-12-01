@@ -74,7 +74,7 @@ export default function SellerProducts() {
       {!loading && error && <p className="alert">{error}</p>}
 
       {!loading && !error && data?.items.length === 0 && (
-        <div className="card state">📦 Nu ai produse aici. Adaugă primul produs!</div>
+        <div className="card state"> Nu ai produse aici. Adaugă primul produs!</div>
       )}
 
       {!loading && !error && data?.items.length > 0 && (

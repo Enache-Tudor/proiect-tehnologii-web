@@ -55,15 +55,14 @@ export default function Register() {
   return (
     <div className="auth-page">
       <form onSubmit={handleSubmit} className="card form" noValidate>
-        <div className="logo">✨</div>
         <h1 className="auth-title">Cont nou</h1>
         <p className="subtitle">Alege cum vrei să folosești Marketplace</p>
 
         <div className="segmented">
           <button type="button" className={form.role === 'CUSTOMER' ? 'active' : ''}
-                  onClick={() => setForm({ ...form, role: 'CUSTOMER' })}>🛒 Cumpăr</button>
+                  onClick={() => setForm({ ...form, role: 'CUSTOMER' })}>Cumpăr</button>
           <button type="button" className={form.role === 'SELLER' ? 'active' : ''}
-                  onClick={() => setForm({ ...form, role: 'SELLER' })}>🏪 Vând</button>
+                  onClick={() => setForm({ ...form, role: 'SELLER' })}>Vând</button>
         </div>
 
         <label>Nume <input name="name" value={form.name} onChange={change} /></label>

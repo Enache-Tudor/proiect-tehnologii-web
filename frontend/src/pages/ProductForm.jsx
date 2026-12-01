@@ -80,8 +80,7 @@ export default function ProductForm() {
       stock: Number(form.stock),
       categoryId: Number(form.categoryId),
     };
-    if (form.description.trim()) body.description = form.description.trim();
-
+    body.description = form.description.trim() || null;
     try {
       await api(isEdit ? `/seller/products/${id}` : '/seller/products', {
         method: isEdit ? 'PATCH' : 'POST',

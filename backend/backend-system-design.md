@@ -2,7 +2,8 @@
 
 > **Owner backend:** Tudor (exclusiv backend). Frontend-ul (React + Vite) este făcut de colegi și consumă doar contractul API din §11.
 > **Pachete arhitecturale obligatorii:** `STA` (fluxuri cu stări) + `EXT` (integrare externă rezilientă).
-> **Status:** v1.0 — sursa de adevăr pentru implementare. Înlocuiește secțiunile 5–8 din `arhitectura-si-impartire-echipa.md` acolo unde diferă (în special graful de stări: s-a adăugat `CREATED → FAILED`).
+> **Status:** v1.1 — sursa de adevăr pentru implementare. Înlocuiește secțiunile 5–8 din `arhitectura-si-impartire-echipa.md` acolo unde diferă (în special graful de stări: s-a adăugat `CREATED → FAILED`).
+> **Changelog:** v1.1 — adăugat `GET /seller/products/:id` (§11.2, test I-CA-04); cerut de frontend pentru pagina de editare produs după refresh.
 
 ---
 
@@ -163,7 +164,7 @@ Organizare **pe modul de business** (nu pe strat), fiecare modul cu `*.routes.js
 | 409 | `CONSTRAINT_VIOLATION` | trigger CHECK din DB |
 | 500 | `INTERNAL` | orice altceva; mesaj generic, fără stack în răspuns |
 
-`errorHandler` mapează: `AppError` → direct; JSON malformat (`entity.parse.failed`) → 400; `SequelizeUniqueConstraintError` → 409 `CONFLICT`; `SequelizeForeignKeyConstraintError` → 409 `CONFLICT`; mesaj SQLite care conține `INVALID_TRANSITION` → 409; `CHECK_FAILED` → 409 `CONSTRAINT_VIOLATION`; rest → 500 (logat cu `requestId`, fără date sensibile). Rute `/api/*` inexistente → 404 `NOT_FOUND`.
+`errorHandler` mapează: `AppError` → direct; JSON malformat (`entity.parse.failed`) → 400; `SequelizeUniqueConstraintError` → 409 `CONFLICT`; `SequelizeForeignKeyConstraintError` → 409 `CONFLICT`; mesaj SQLite care conține `INVALID_TRANSITION` → 409; `CHECK_FAILED` → 409 `CONSTRAINT_VIOLATION`; rest → 500 . Rute `/api/*` inexistente → 404 `NOT_FOUND`.
 
 ### 5.2 Validare
 - Middleware `validate({ params, query, body, headers })` cu scheme zod; rezultatul în `req.valid.{params,query,body,headers}` (în Express 5 `req.query` e read-only).
@@ -177,7 +178,6 @@ Organizare **pe modul de business** (nu pe strat), fiecare modul cu `*.routes.js
 - Sequelize configurat cu `transactionType: IMMEDIATE` și `retry: { max: 10, match: [/SQLITE_BUSY/] }` (plasă de siguranță pentru procese multiple, ex. seed rulat cu API pornit).
 - PRAGMA la pornire: `journal_mode=WAL`, `foreign_keys=ON`.
 - **Niciun apel HTTP extern în interiorul unei tranzacții.**
-- Teste de concurență: DB **fișier temporar** (nu `:memory:` — Sequelize partajează o singură conexiune pentru memorie și tranzacțiile s-ar amesteca).
 - Documentează în ADR-003: lock-ul in-process funcționează doar cu o singură instanță de API; invariantele rămân totuși protejate de update-urile condiționate + triggere chiar și cu mai multe procese.
 
 ### 5.4 Autorizare
@@ -279,8 +279,6 @@ Sequelize nu generează `CHECK` pe SQLite, deci folosim triggere `BEFORE INSERT/
 
 Trigger-ul de tranziții e **generat din `stateMachine.js`** la fiecare pornire. Astfel invariantul STA e protejat și dacă cineva ocolește service-ul.
 
-Seed-ul inserează comenzi direct în stări finale → trigger-ul pe INSERT verifică doar că starea există, nu calea (calea e scrisă corect în `order_status_history` de seed).
-
 ---
 
 ## 7. Autentificare și roluri
@@ -291,11 +289,10 @@ Seed-ul inserează comenzi direct în stări finale → trigger-ul pe INSERT ver
 | SELLER | da (cu `shopName`) | CRUD produse proprii, vede comenzile care conțin produsele lui (doar liniile lui) |
 | ADMIN | **nu** (doar seed) | categorii, toate comenzile, tranziții administrative, operații de integrare |
 
-- Parole: `bcryptjs`, cost 10; min 8 caractere, cel puțin o literă și o cifră; max 72 bytes.
+- Parole: `bcryptjs`, cost 10; tokenul JWT nu apare niciodată în body; min 8 caractere, cel puțin o literă și o cifră; max 72 bytes.
 - Login: răspuns identic (401 `INVALID_CREDENTIALS`) pentru email inexistent și parolă greșită; la email inexistent se face oricum un `compare` cu un hash fictiv (timp constant aproximativ).
 - JWT: `{ role }`, `subject = String(userId)`, `expiresIn = JWT_TTL`, HS256.
 - Cookie `mp_session`: `httpOnly`, `sameSite: 'lax'`, `secure` în prod, `path: '/'`, `maxAge` = TTL. Logout → `clearCookie`.
-- Tokenul **nu** apare în corpul răspunsului.
 - CORS: **dezactivat**. Dev: Vite face proxy `/api → :3000`. Prod: API servește SPA-ul din `STATIC_DIR` (aceeași origine). Se documentează în `architecture.md`.
 - Rate limiting simplu (opțional, in-memory) pe `/auth/login`: 10 încercări / minut / IP.
 
@@ -360,7 +357,7 @@ Răspunsurile HTTP pentru tranziții întorc `200` cu DTO-ul comenzii și `chang
 - `PUT /cart/items/:productId { qty }` = set absolut (1..100). Produsul trebuie să fie `ACTIVE` și al altui vânzător decât utilizatorul (n/a pentru CUSTOMER, dar defensiv). Nu se verifică stocul strict aici (doar se întoarce `available` în DTO); verificarea reală e la checkout.
 
 **`POST /orders` — algoritm:**
-1. Header `Idempotency-Key` obligatoriu: `^[A-Za-z0-9_-]{8,100}$` (SPA generează un UUID la intrarea pe pagina de checkout și îl refolosește la retry).
+1. Header `Idempotency-Key` obligatoriu: `^[A-Za-z0-9_-]{8,100}$`.
 2. Dacă există `Order(customerId, idempotencyKey)` → `200` cu acea comandă (replay). Nu se recalculează nimic.
 3. `withTransaction`:
    1. re-verifică cheia (în lock);
@@ -545,6 +542,7 @@ Sortarea are mereu `id` ca al doilea criteriu (ordine stabilă → paginare core
 | Metodă | Path | Rol | Request | Răspuns |
 |---|---|---|---|---|
 | GET | `/seller/products` | SELLER | `page, pageSize, status?` | pagină `Product` (inclusiv ARCHIVED) |
+| GET | `/seller/products/:id` | SELLER (proprietar) | — | `200 Product` (**inclusiv ARCHIVED**); 404 dacă nu există sau nu e al lui |
 | POST | `/seller/products` | SELLER | `{ title, description?, priceCents, stock, categoryId }` | `201 Product`; 400/404 categorie |
 | PATCH | `/seller/products/:id` | SELLER (proprietar) | oricare din câmpurile de mai sus + `status` | `200 Product`; 404 dacă nu e al lui |
 | DELETE | `/seller/products/:id` | SELLER (proprietar) | — | `204` (arhivare, nu ștergere fizică) |
@@ -587,6 +585,7 @@ Sortarea are mereu `id` ca al doilea criteriu (ordine stabilă → paginare core
 - Butoanele de acțiune se afișează **doar** din `allowedTransitions`.
 - La 409 `OUT_OF_STOCK`, `details` conține produsele problemă → evidențiere în coș.
 - La retry de checkout (timeout de rețea), se trimite **aceeași** `Idempotency-Key`.
+- Pagina de editare produs: datele vin din listă dacă există, altfel (refresh) din `GET /seller/products/:id` — nu din ruta publică, care nu întoarce produsele arhivate.
 
 ---
 
@@ -603,9 +602,7 @@ Determinist (`faker.seed(SEED)`), recreează schema (`force: true`), rulează su
 | Produse | **600** | preț 199–499 999 cenți, stoc 0–200 (≈5% cu stoc 0, ≈5% ARCHIVED), `createdAt` distribuit pe 180 zile |
 | Comenzi | **120** | 1–4 linii; distribuție: CREATED 10, AWAITING_SUPPLIER 10, CONFIRMED 15, SHIPPED 15, DELIVERED 45, CANCELLED 15, FAILED 10 |
 
-Pentru fiecare comandă seed-ul scrie **calea validă completă** în `order_status_history` (generată din `TRANSITIONS`) și `ExternalOperation` coerent (`SUCCEEDED` după acceptare, `FAILED` pentru FAILED, `SKIPPED` pentru CANCELLED din CREATED, `PENDING` pentru CREATED). Hash-ul bcrypt se calculează o dată per rol și se refolosește. La final afișează conturile.
-
-Pentru volum mai mare la load test: `SEED_PRODUCTS=10000 npm run seed`.
+Pentru fiecare comandă seed-ul scrie **calea validă completă** în `order_status_history` (generată din `TRANSITIONS`) și `ExternalOperation` coerent (`SUCCEEDED` după acceptare, `FAILED` pentru FAILED, `SKIPPED` pentru CANCELLED din CREATED, `PENDING` pentru CREATED).
 
 ---
 
@@ -617,7 +614,7 @@ Pentru volum mai mare la load test: `SEED_PRODUCTS=10000 npm run seed`.
 - `test/helpers/fixtures.js`: `createUser(role)`, `createCategory()`, `createProduct({ stock, priceCents, sellerId })`, `addToCart()`.
 - `test/helpers/auth.js`: `loginAs(app, user)` → agent Supertest cu cookie.
 - Teste EXT: simulatorul pornit pe port 0 (`app.listen(0)`) cu `PUBLIC_BASE_URL` = URL-ul API-ului de test (API-ul pornit și el pe port 0, pentru că simulatorul trebuie să-i trimită callback-uri reale). Se așteaptă `sim.idle()` înainte de aserții. Închidere cu `server.closeAllConnections()`.
-- Coverage: `vitest run --coverage` cu provider `v8`, reportere `text`, `html`, `json-summary`; `include: ['src/**']`, `exclude: ['src/db/seed.js', 'src/server.js']` (justificat în `docs/testing.md`); **thresholds**: statements 70, branches 60.
+- Coverage: `vitest run --coverage` cu provider `v8`, reportere `text`, `html`, `json-summary`; `include: ['src/**']`, `exclude: ['src/db/seed.js', 'src/server.js']`; **thresholds**: statements 70, branches 60.
 
 ### 13.2 Teste obligatorii
 
@@ -641,7 +638,7 @@ Pentru volum mai mare la load test: `SEED_PRODUCTS=10000 npm run seed`.
 | I-AU-03 | email duplicat → 409; înregistrare cu `role: "ADMIN"` → 400 |
 | I-AU-04 | input invalid (email, parolă scurtă, câmp necunoscut) → 400 cu `details` |
 | I-PE-01 | anonim pe rută protejată → 401; CUSTOMER pe `/seller/*` și `/admin/*` → 403; SELLER pe `/cart` → 403 |
-| I-PE-02 | vânzătorul B nu poate citi/modifica/arhiva produsul vânzătorului A → 404 |
+| I-PE-02 | vânzătorul B nu poate citi (`GET /seller/products/:id`), modifica sau arhiva produsul vânzătorului A → 404 |
 | I-PE-03 | clientul B nu poate vedea/anula comanda clientului A → 404 |
 | I-PE-04 | vânzătorul vede în `/seller/orders` doar liniile lui |
 
@@ -651,6 +648,7 @@ Pentru volum mai mare la load test: `SEED_PRODUCTS=10000 npm run seed`.
 | I-CA-01 | paginare: pagini consecutive fără suprapuneri/lipsuri, `total` corect |
 | I-CA-02 | filtre categorie + interval preț + `q` + `inStock`; `minPrice > maxPrice` → 400 |
 | I-CA-03 | sortările întorc ordinea corectă; produsele ARCHIVED nu apar public |
+| I-CA-04 | `GET /seller/products/:id` întoarce proprietarului și produsul ARCHIVED (spre deosebire de `GET /products/:id` → 404); anonim → 401, CUSTOMER → 403 |
 
 **Integrare — checkout și stoc (invariant)**
 | ID | Ce verifică |
@@ -776,7 +774,6 @@ Fiecare fază = un branch + PR + teste verzi.
 - Fără plăți; fără propagarea anulării la furnizor după acceptare.
 - JWT fără revocare server-side (logout șterge doar cookie-ul); TTL scurt compensează.
 - Căutarea text e `LIKE` (fără full-text index); acceptabil la 600–10 000 produse, de măsurat în k6.
-- Rate limiting in-memory, se resetează la restart.
 
 ---
 

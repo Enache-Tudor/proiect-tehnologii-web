@@ -21,7 +21,7 @@ describe('DB triggers', () => {
   });
   afterAll(() => t.close());
 
-  it('rejects negative stock (update) and negative price (insert)', async () => {
+  it('rejects negative stock (update) and negative price (insert) [I-CO-06]', async () => {
     const p = await createProduct(t.models);
     await expectAbort(
       t.models.Product.update({ stock: -1 }, { where: { id: p.id } }),

@@ -19,7 +19,7 @@ function Navbar() {
 
   return (
     <header className="navbar">
-      <Link to={homeFor(user.role)} className="brand">🛍️ Marketplace</Link>
+      <Link to={homeFor(user.role)} className="brand"> Marketplace</Link>
       <nav>
         {user.role === 'SELLER' && <NavLink to="/seller/products">Produsele mele</NavLink>}
         {/* linkurile colegei pentru CUSTOMER: Produse, Coș, Comenzile mele */}
@@ -41,7 +41,7 @@ function Home() {
 function NotFound() {
   return (
     <div className="card state">
-      🔍 Pagina nu există. <Link to="/">Înapoi la pagina principală</Link>
+       Pagina nu există. <Link to="/">Înapoi la pagina principală</Link>
     </div>
   );
 }

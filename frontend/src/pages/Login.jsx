@@ -33,7 +33,6 @@ export default function Login() {
   return (
     <div className="auth-page">
       <form onSubmit={handleSubmit} className="card form" noValidate>
-        <div className="logo">🛍️</div>
         <h1 className="auth-title">Bine ai revenit!</h1>
         <p className="subtitle">Intră în contul tău de Marketplace</p>
 

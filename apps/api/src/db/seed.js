@@ -4,6 +4,7 @@ import { faker } from '@faker-js/faker';
 import { loadConfig } from '../config.js';
 import { createDatabase } from './database.js';
 import { syncSchema } from './schema.js';
+import { seedOrders } from './seedOrders.js';
 
 export const SEED_PASSWORDS = {
   ADMIN: 'Admin123!',
@@ -109,10 +110,20 @@ export async function runSeed({
       for (const part of chunk(products, 200)) await Product.bulkCreate(part, { transaction });
     });
 
+    const customers = await User.findAll({ where: { role: 'CUSTOMER' }, order: [['id', 'ASC']] });
+    const admin = await User.findOne({ where: { role: 'ADMIN' } });
+    const sellable = await Product.findAll({ where: { status: 'ACTIVE' }, order: [['id', 'ASC']] });
+    const orders = await seedOrders({ db, faker, now, customers, admin, products: sellable });
+
     log(
-      `Seeded ${userRows.length} users, ${categories.length} categories, ${productCount} products`,
+      `Seeded ${userRows.length} users, ${categories.length} categories, ${productCount} products, ${orders} orders`,
     );
-    return { users: userRows.length, categories: categories.length, products: productCount };
+    return {
+      users: userRows.length,
+      categories: categories.length,
+      products: productCount,
+      orders,
+    };
   } finally {
     await db.close();
   }

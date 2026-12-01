@@ -1,4 +1,5 @@
-import { AppError, conflict } from '../../lib/errors.js';
+import { AppError, conflict, notFound } from '../../lib/errors.js';
+import { STOCK_RELEASING_STATUSES, assertTransition, canActorEverReach } from './stateMachine.js';
 
 export function createOrdersService({ models, db, stock, integration, cart }) {
   const { Order, OrderItem, OrderStatusHistory, Product, CartItem } = models;
@@ -12,8 +13,14 @@ export function createOrdersService({ models, db, stock, integration, cart }) {
     [{ model: OrderStatusHistory, as: 'history' }, 'id', 'ASC'],
   ];
 
-  function loadDetail(id, transaction) {
-    return Order.findByPk(id, { include: detailInclude, order: detailOrder, transaction });
+  // `customerId` filters by owner inside the query: someone else's order is simply absent.
+  function loadDetail(id, { transaction, customerId } = {}) {
+    return Order.findOne({
+      where: { id, ...(customerId ? { customerId } : {}) },
+      include: detailInclude,
+      order: detailOrder,
+      transaction,
+    });
   }
 
   const findByKey = (customerId, idempotencyKey, transaction) =>
@@ -126,5 +133,63 @@ export function createOrdersService({ models, db, stock, integration, cart }) {
     }
   }
 
-  return { checkout, loadDetail };
+  // The only place that changes an order's status. Returns { order, changed }.
+  async function transition(
+    orderId,
+    to,
+    { actorType, actorId = null, reason = null, transaction } = {},
+  ) {
+    return db.withTransaction(async (tx) => {
+      const order = await Order.findByPk(orderId, { transaction: tx });
+      if (!order) throw notFound('Order not found');
+
+      // Repeated request: already in the target state. Not an error, and no side effects
+      // (no new history row, stock is NOT released a second time).
+      if (order.status === to) {
+        if (!canActorEverReach(to, actorType)) {
+          throw new AppError(
+            403,
+            'FORBIDDEN_TRANSITION',
+            `${actorType} may not move an order to ${to}`,
+          );
+        }
+        return { order: await loadDetail(orderId, { transaction: tx }), changed: false };
+      }
+
+      assertTransition(order.status, to, actorType);
+
+      // Optimistic lock: only the writer that still sees (status, version) wins.
+      const from = order.status;
+      const [n] = await Order.update(
+        { status: to, version: order.version + 1 },
+        { where: { id: orderId, status: from, version: order.version }, transaction: tx },
+      );
+      if (n !== 1) {
+        throw conflict('CONCURRENT_MODIFICATION', 'Order was modified concurrently, retry');
+      }
+      await OrderStatusHistory.create(
+        { orderId, fromStatus: from, toStatus: to, actorType, actorId, reason },
+        { transaction: tx },
+      );
+      if (STOCK_RELEASING_STATUSES.includes(to)) await stock.releaseForOrder(orderId, tx);
+
+      return { order: await loadDetail(orderId, { transaction: tx }), changed: true };
+    }, transaction);
+  }
+
+  // Ownership is part of the lookup, so another customer's order is a 404 (existence not leaked).
+  async function cancelByCustomer(customerId, orderId, reason) {
+    return db.withTransaction(async (tx) => {
+      const own = await Order.findOne({ where: { id: orderId, customerId }, transaction: tx });
+      if (!own) throw notFound('Order not found');
+      return transition(orderId, 'CANCELLED', {
+        actorType: 'CUSTOMER',
+        actorId: customerId,
+        reason: reason ?? null,
+        transaction: tx,
+      });
+    });
+  }
+
+  return { checkout, loadDetail, transition, cancelByCustomer };
 }

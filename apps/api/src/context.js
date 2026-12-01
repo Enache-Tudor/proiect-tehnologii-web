@@ -5,6 +5,7 @@ import { createCatalogService } from './modules/catalog/catalog.service.js';
 import { createCartService } from './modules/cart/cart.service.js';
 import { createIntegrationService } from './modules/integration/integration.service.js';
 import { createOrdersService } from './modules/orders/orders.service.js';
+import { createOrdersQueries } from './modules/orders/orders.queries.js';
 import { createStockService } from './modules/orders/stock.service.js';
 import { createCategoriesService } from './modules/catalog/categories.service.js';
 
@@ -34,6 +35,10 @@ export function createContext(args) {
     stock: ctx.services.stock,
     integration: ctx.services.integration,
     cart: ctx.services.cart,
+  });
+  ctx.services.orderQueries = createOrdersQueries({
+    models: ctx.models,
+    orders: ctx.services.orders,
   });
   return ctx;
 }

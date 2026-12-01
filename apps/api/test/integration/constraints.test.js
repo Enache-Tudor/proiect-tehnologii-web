@@ -38,7 +38,7 @@ describe('DB triggers', () => {
     await expectAbort(createUser(t.models, 'HACKER'), /CHECK_FAILED:role/);
   });
 
-  it('enforces the order state graph on UPDATE (same graph as stateMachine.js)', async () => {
+  it('enforces the order state graph on UPDATE (same graph as stateMachine.js) [S-08]', async () => {
     const delivered = await createOrderRow(t.models, { status: 'DELIVERED' });
     await expectAbort(
       t.models.Order.update({ status: 'CREATED' }, { where: { id: delivered.id } }),

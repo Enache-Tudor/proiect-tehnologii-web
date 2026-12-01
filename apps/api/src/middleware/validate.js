@@ -10,7 +10,7 @@ export function validate(schemas) {
     for (const part of ['params', 'query', 'body', 'headers']) {
       const schema = schemas[part];
       if (!schema) continue;
-      const result = schema.safeParse(req[part]);
+      const result = schema.safeParse(part === 'body' ? (req.body ?? {}) : req[part]);
       if (result.success) valid[part] = result.data;
       else details.push(...zodDetails(result.error, part));
     }

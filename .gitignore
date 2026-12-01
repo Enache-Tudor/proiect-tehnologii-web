@@ -161,3 +161,4 @@ apps/api/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+load/results/

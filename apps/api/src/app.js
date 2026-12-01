@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { mountSpa } from './lib/static.js';
 import { authenticate } from './middleware/auth.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import {
@@ -25,6 +27,7 @@ import { apiNotFound, createErrorHandler } from './middleware/errorHandler.js';
 export function createApp(ctx) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(helmet()); // nosniff, frame-ancestors, CSP, HSTS, ...
 
   app.use((req, res, next) => {
     req.id = crypto.randomUUID();
@@ -72,6 +75,7 @@ export function createApp(ctx) {
 
   app.use('/api/v1', api);
   app.use('/api', apiNotFound);
+  if (ctx.config.staticDir) mountSpa(app, ctx.config.staticDir, ctx.logger);
   app.use(createErrorHandler({ logger: ctx.logger }));
   return app;
 }

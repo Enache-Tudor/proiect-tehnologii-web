@@ -33,13 +33,17 @@ export function loadConfig(overrides = {}, env = process.env) {
       enabled: bool(env.DISPATCHER_ENABLED, true),
       intervalMs: int(env.DISPATCHER_INTERVAL_MS, 500),
     },
+    loginRateLimit: {
+      windowMs: int(env.LOGIN_RATE_LIMIT_WINDOW_MS, 60_000),
+      max: int(env.LOGIN_RATE_LIMIT_MAX, 10),
+    },
     staticDir: env.STATIC_DIR || '',
     seed: int(env.SEED, 42),
   };
 
   // Deep merge on the nested sections so tests can override a single key.
   const merged = { ...base, ...overrides };
-  for (const key of ['db', 'jwt', 'supplier', 'dispatcher']) {
+  for (const key of ['db', 'jwt', 'supplier', 'dispatcher', 'loginRateLimit']) {
     merged[key] = { ...base[key], ...(overrides[key] ?? {}) };
   }
   return merged;

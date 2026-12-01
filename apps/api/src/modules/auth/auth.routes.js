@@ -3,6 +3,7 @@ import { validate } from '../../middleware/validate.js';
 import { SESSION_COOKIE, requireAuth } from '../../middleware/auth.js';
 import { unauthenticated } from '../../lib/errors.js';
 import { parseDurationMs } from '../../lib/duration.js';
+import { createRateLimiter } from '../../middleware/rateLimit.js';
 import { loginBody, registerBody } from './auth.schemas.js';
 import { toPublicUser } from './auth.serializer.js';
 
@@ -29,7 +30,10 @@ export function createAuthRouter(ctx) {
     res.status(201).json({ user: toPublicUser(user) });
   });
 
-  router.post('/login', validate({ body: loginBody }), async (req, res) => {
+  // 10 attempts / minute / IP by default (LOGIN_RATE_LIMIT_*), counted before validation
+  const loginLimiter = createRateLimiter(ctx.config.loginRateLimit);
+
+  router.post('/login', loginLimiter, validate({ body: loginBody }), async (req, res) => {
     const user = await auth.login(req.valid.body);
     setSession(res, user);
     res.json({ user: toPublicUser(user) });

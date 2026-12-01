@@ -26,6 +26,8 @@ export async function createTestApp({ supplierBaseUrl, configOverrides = {} } = 
       ...configOverrides.supplier,
     },
     dispatcher: { enabled: false, ...configOverrides.dispatcher },
+    // tests log in constantly from one IP; the limiter has its own tests
+    loginRateLimit: { windowMs: 60_000, max: 1_000_000, ...configOverrides.loginRateLimit },
   });
 
   const logger = createLogger({ silent: true });

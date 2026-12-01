@@ -1,0 +1,44 @@
+import crypto from 'node:crypto';
+import express from 'express';
+import { apiNotFound, createErrorHandler } from './middleware/errorHandler.js';
+
+// Builds the Express app. Never calls listen() so tests can use supertest directly.
+export function createApp(ctx) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    req.id = crypto.randomUUID();
+    res.setHeader('X-Request-Id', req.id);
+    next();
+  });
+  // rawBody is kept for HMAC verification of supplier callbacks (phase 5).
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
+
+  const api = express.Router();
+  api.get('/health', async (_req, res) => {
+    let dbStatus = 'ok';
+    try {
+      await ctx.db.ping();
+    } catch {
+      dbStatus = 'error';
+    }
+    res.status(dbStatus === 'ok' ? 200 : 503).json({
+      status: dbStatus === 'ok' ? 'ok' : 'degraded',
+      db: dbStatus,
+      dispatcher: ctx.dispatcher ? 'running' : 'disabled',
+    });
+  });
+
+  app.use('/api/v1', api);
+  app.use('/api', apiNotFound);
+  app.use(createErrorHandler({ logger: ctx.logger }));
+  return app;
+}

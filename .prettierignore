@@ -3,3 +3,5 @@ coverage
 dist
 apps/api/data
 README.md
+frontend
+backend

@@ -156,5 +156,13 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
+# Local SQLite data
+apps/api/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+load/results/
+
+# Playwright (frontend)
 test-results/
 playwright-report/

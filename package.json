@@ -1,0 +1,29 @@
+{
+  "name": "marketplace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,sim \"npm run dev -w apps/api\" \"npm run dev -w apps/supplier-sim\"",
+    "start": "npm run start -w apps/api",
+    "seed": "npm run seed -w apps/api",
+    "test": "npm run test -w apps/api",
+    "coverage": "npm run coverage -w apps/api",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "concurrently": "^9.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-prettier": "^10.0.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0"
+  }
+}

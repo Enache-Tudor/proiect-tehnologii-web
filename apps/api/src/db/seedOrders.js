@@ -145,7 +145,9 @@ export async function seedOrders({ db, faker, now, customers, admin, products })
           orderId: order.id,
           type: 'PLACE_ORDER',
           idempotencyKey: `place-order-${order.id}`,
-          nextRetryAt: op.status === 'PENDING' ? spec.createdAt : null,
+          // PENDING seed operations are parked (no retry time): the dispatcher must not push seed orders
+          // through the simulator on every start. Admin `retry-now` makes one due.
+          nextRetryAt: null,
           createdAt: spec.createdAt,
           updatedAt: at,
           ...op,

@@ -122,7 +122,7 @@ describe('seed', () => {
           else if (o.status === 'FAILED')
             expect(ops[0]).toMatchObject({ status: 'FAILED', attempts: 4 });
           else if (o.status === 'CANCELLED') expect(ops[0].status).toBe('SKIPPED');
-          else expect(ops[0].status).toBe('PENDING');
+          else expect(ops[0]).toMatchObject({ status: 'PENDING', nextRetryAt: null });
           if (TERMINAL_STATUSES.includes(o.status))
             expect(history.at(-1).createdAt <= o.updatedAt).toBe(true);
         }

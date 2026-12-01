@@ -3,6 +3,10 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authenticate } from './middleware/auth.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import {
+  createAdminIntegrationRouter,
+  createSupplierCallbackRouter,
+} from './modules/integration/integration.routes.js';
 import { createCartRouter } from './modules/cart/cart.routes.js';
 import {
   createAdminOrdersRouter,
@@ -50,6 +54,8 @@ export function createApp(ctx) {
   api.use('/orders', createOrdersRouter(ctx));
   api.use('/admin/orders', createAdminOrdersRouter(ctx));
   api.use('/seller/orders', createSellerOrdersRouter(ctx));
+  api.use('/integrations/supplier', createSupplierCallbackRouter(ctx));
+  api.use('/admin/integrations', createAdminIntegrationRouter(ctx));
   api.get('/health', async (_req, res) => {
     let dbStatus = 'ok';
     try {

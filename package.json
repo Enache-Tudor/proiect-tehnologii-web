@@ -10,7 +10,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "concurrently -k -n api \"npm run dev -w apps/api\"",
+    "dev": "concurrently -k -n api,sim \"npm run dev -w apps/api\" \"npm run dev -w apps/supplier-sim\"",
     "start": "npm run start -w apps/api",
     "seed": "npm run seed -w apps/api",
     "test": "npm run test -w apps/api",

@@ -4,6 +4,7 @@ import { syncSchema } from './db/schema.js';
 import { createContext } from './context.js';
 import { createApp } from './app.js';
 import { createLogger } from './lib/logger.js';
+import { startDispatcher } from './modules/integration/dispatcher.js';
 
 const config = loadConfig();
 const logger = createLogger();
@@ -13,6 +14,14 @@ await syncSchema(db.sequelize);
 
 const ctx = createContext({ config, db, logger });
 const app = createApp(ctx);
+
+if (config.dispatcher.enabled) {
+  ctx.dispatcher = startDispatcher({
+    integrationService: ctx.services.integration,
+    intervalMs: config.dispatcher.intervalMs,
+    logger,
+  });
+}
 
 const server = app.listen(config.port, () => {
   logger.info('api listening', { port: config.port, env: config.nodeEnv });
@@ -24,6 +33,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   logger.info('shutting down', { signal });
   server.close(async () => {
+    await ctx.dispatcher?.stop(); // let the tick in flight finish before closing the DB
     await db.close();
     process.exit(0);
   });

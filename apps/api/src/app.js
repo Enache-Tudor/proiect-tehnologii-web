@@ -3,6 +3,12 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authenticate } from './middleware/auth.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import {
+  createAdminCategoriesRouter,
+  createCategoriesRouter,
+  createProductsRouter,
+  createSellerProductsRouter,
+} from './modules/catalog/catalog.routes.js';
 import { apiNotFound, createErrorHandler } from './middleware/errorHandler.js';
 
 // Builds the Express app. Never calls listen() so tests can use supertest directly.
@@ -30,6 +36,10 @@ export function createApp(ctx) {
   const api = express.Router();
   api.use(authenticate(ctx.services.auth));
   api.use('/auth', createAuthRouter(ctx));
+  api.use('/categories', createCategoriesRouter(ctx));
+  api.use('/products', createProductsRouter(ctx));
+  api.use('/seller/products', createSellerProductsRouter(ctx));
+  api.use('/admin/categories', createAdminCategoriesRouter(ctx));
   api.get('/health', async (_req, res) => {
     let dbStatus = 'ok';
     try {

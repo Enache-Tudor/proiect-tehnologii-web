@@ -162,3 +162,7 @@ apps/api/data/
 *.sqlite-wal
 *.sqlite-shm
 load/results/
+
+# Playwright (frontend)
+test-results/
+playwright-report/

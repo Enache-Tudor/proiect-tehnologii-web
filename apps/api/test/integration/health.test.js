@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { createTestApp } from '../helpers/testApp.js';
@@ -18,6 +18,28 @@ describe('app foundation', () => {
     const res = await request(t.app).get('/api/v1/health');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ok', db: 'ok', dispatcher: 'disabled' });
+  });
+
+  it('GET /health -> 503 degraded when the database does not answer', async () => {
+    const spy = vi.spyOn(t.db, 'ping').mockRejectedValueOnce(new Error('disk gone'));
+    try {
+      const res = await request(t.app).get('/api/v1/health');
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ status: 'degraded', db: 'error', dispatcher: 'disabled' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a body over the 100 kb limit -> 400 VALIDATION_ERROR (not a 500)', async () => {
+    const res = await request(t.app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'a@example.com', password: 'x'.repeat(150_000) });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'Request body too large',
+    });
   });
 
   it('unknown /api route -> 404 NOT_FOUND in the uniform error format', async () => {

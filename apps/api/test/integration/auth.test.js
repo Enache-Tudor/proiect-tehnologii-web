@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -139,6 +139,18 @@ describe('auth', () => {
     expect(login.status).toBe(400);
   });
 
+  it('two registrations racing for one email: the loser gets 409 EMAIL_TAKEN from the UNIQUE index', async () => {
+    // simulate "the pre-check saw nothing" so that the INSERT is what collides
+    const spy = vi.spyOn(t.models.User, 'findOne').mockResolvedValueOnce(null);
+    try {
+      const res = await request(t.app).post(`${API}/auth/register`).send(valid);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('EMAIL_TAKEN');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('logout clears the cookie; me without session -> 401', async () => {
     const agent = request.agent(t.app);
     await agent.post(`${API}/auth/login`).send({ email: valid.email, password: valid.password });
@@ -191,6 +203,24 @@ describe('auth', () => {
     const agent = await loginAs(t.app, user);
     expect((await agent.get(`${API}/auth/me`)).body.user.id).toBe(user.id);
     expect(TEST_PASSWORD).toBeTruthy();
+  });
+});
+
+describe('session cookie in production', () => {
+  it('is Secure only when running in production', async () => {
+    const body = { email: 'p@example.com', password: 'Secret123', name: 'P', role: 'CUSTOMER' };
+    const prod = await createTestApp({ configOverrides: { isProd: true } });
+    const dev = await createTestApp();
+    try {
+      const a = await request(prod.app).post(`${API}/auth/register`).send(body);
+      expect(sessionCookie(a)).toMatch(/; Secure/);
+      expect(sessionCookie(a)).toMatch(/HttpOnly/);
+      const b = await request(dev.app).post(`${API}/auth/register`).send(body);
+      expect(sessionCookie(b)).not.toMatch(/Secure/);
+    } finally {
+      await prod.close();
+      await dev.close();
+    }
   });
 });
 
